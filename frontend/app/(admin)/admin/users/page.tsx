@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
   api,
@@ -14,10 +14,13 @@ import {
   type CourierProfileResponse,
   type VehicleType,
 } from "@/lib/api";
+import { assignDispatcherHub, getHubs, type Hub } from "@/lib/dispatch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useZones, zoneName } from "@/components/merchant/pickup-address-fields";
+import { UserDetailsDialog } from "@/components/admin/user-details-dialog";
 import {
   Plus,
   RefreshCw,
@@ -208,6 +211,9 @@ export default function AdminUsersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  // Province names for the merchants' pickup addresses
+  const { zones: pickupZones } = useZones();
 
   // Pending merchant applications (ADMIN approval queue)
   const [pendingMerchants, setPendingMerchants] = useState<MerchantResponse[]>([]);
@@ -426,7 +432,26 @@ export default function AdminUsersPage() {
   const [staffVehicle, setStaffVehicle] = useState<VehicleType>("BIKE");
   // Set when the courier login exists but its profile failed; a retry then only saves the profile
   const [pendingCourier, setPendingCourier] = useState<UserResponse | null>(null);
-  const accountLocked = pendingCourier !== null;
+  // Same for a dispatcher whose zone (hub) could not be saved
+  const [pendingDispatcher, setPendingDispatcher] = useState<UserResponse | null>(null);
+  const accountLocked = pendingCourier !== null || pendingDispatcher !== null;
+  const [staffZone, setStaffZone] = useState("");
+  const [zones, setZones] = useState<Hub[]>([]);
+  const [zonesError, setZonesError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getHubs()
+      .then((hubs) => {
+        if (!cancelled) setZones(hubs);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setZonesError(formatApiError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function resetStaffForm() {
     setStaffFullName("");
@@ -438,7 +463,9 @@ export default function AdminUsersPage() {
     setStaffFormGeneralError(null);
     setStaffPhone("");
     setStaffVehicle("BIKE");
+    setStaffZone("");
     setPendingCourier(null);
+    setPendingDispatcher(null);
   }
 
   function finishStaffCreation(createdUser: UserResponse, detail: string) {
@@ -464,12 +491,27 @@ export default function AdminUsersPage() {
         userId: courier.id,
         phone: staffPhone.trim(),
         vehicleType: staffVehicle,
+        hubCode: staffZone,
       });
       return true;
     } catch (err: unknown) {
       setPendingCourier(courier);
       setStaffFormGeneralError(
-        `The courier login for ${courier.email} was created, but the dispatch details were not saved: ${formatApiError(err)} Correct the phone or vehicle and click "Save Courier Details".`
+        `The courier login for ${courier.email} was created, but the dispatch details were not saved: ${formatApiError(err)} Correct the phone, vehicle or zone and click "Save Courier Details".`
+      );
+      return false;
+    }
+  }
+
+  /** Binds the new dispatcher to their zone's hub. Returns false (with the error shown) if it failed. */
+  async function assignDispatcherZone(dispatcher: UserResponse): Promise<boolean> {
+    try {
+      await assignDispatcherHub(dispatcher.id, staffZone);
+      return true;
+    } catch (err: unknown) {
+      setPendingDispatcher(dispatcher);
+      setStaffFormGeneralError(
+        `The dispatcher login for ${dispatcher.email} was created, but the zone was not saved: ${formatApiError(err)} Choose the zone again and click "Save Zone".`
       );
       return false;
     }
@@ -531,6 +573,10 @@ export default function AdminUsersPage() {
       }
     }
 
+    if ((staffRole === "COURIER" || staffRole === "DISPATCHER") && !staffZone) {
+      errors.zone = "Choose the zone this person works in.";
+    }
+
     // Retrying only the courier profile: the login already exists, so skip its checks
     if (accountLocked) {
       delete errors.fullName;
@@ -556,6 +602,17 @@ export default function AdminUsersPage() {
       return;
     }
 
+    if (pendingDispatcher) {
+      try {
+        if (await assignDispatcherZone(pendingDispatcher)) {
+          finishStaffCreation(pendingDispatcher, " with its zone");
+        }
+      } finally {
+        setIsSubmittingStaff(false);
+      }
+      return;
+    }
+
     const payload: CreateStaffUserRequest = {
       fullName: trimmedName,
       email: trimmedEmail,
@@ -570,6 +627,12 @@ export default function AdminUsersPage() {
         // A courier also needs a dispatch profile (phone, vehicle) to be assignable
         if (await createCourierProfile(createdUser)) {
           finishStaffCreation(createdUser, " with its courier profile");
+        }
+        return;
+      }
+      if (staffRole === "DISPATCHER") {
+        if (await assignDispatcherZone(createdUser)) {
+          finishStaffCreation(createdUser, " with its zone");
         }
         return;
       }
@@ -605,6 +668,10 @@ export default function AdminUsersPage() {
   } | null>(null);
   const [isStatusSubmitting, setIsStatusSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  // User details dialog, opened by clicking a user's name in the list
+  const [detailUser, setDetailUser] = useState<UserResponse | null>(null);
+  const closeUserDetails = useCallback(() => setDetailUser(null), [setDetailUser]);
 
   function handleOpenStatusModal(
     targetUser: UserResponse,
@@ -795,6 +862,9 @@ export default function AdminUsersPage() {
                       Business
                     </th>
                     <th scope="col" className="py-3 px-4">
+                      Pickup address
+                    </th>
+                    <th scope="col" className="py-3 px-4">
                       Status
                     </th>
                     <th scope="col" className="py-3 px-4">
@@ -816,6 +886,22 @@ export default function AdminUsersPage() {
                         <div className="text-xs text-muted-foreground mt-0.5">
                           User ID: {merchant.userId}
                         </div>
+                      </td>
+                      <td className="py-3.5 px-4 text-xs">
+                        {merchant.pickupAddress ? (
+                          <>
+                            <div className="text-foreground">
+                              {merchant.pickupAddress.line1}
+                              {merchant.pickupAddress.line2 ? `, ${merchant.pickupAddress.line2}` : ""}
+                            </div>
+                            <div className="text-muted-foreground mt-0.5">
+                              {merchant.pickupAddress.city} · {zoneName(pickupZones, merchant.pickupAddress.zoneId)}
+                            </div>
+                            <div className="text-muted-foreground mt-0.5">{merchant.pickupAddress.phone}</div>
+                          </>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-400">No pickup address</span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
@@ -1028,7 +1114,14 @@ export default function AdminUsersPage() {
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 font-medium text-foreground">
-                                <span className="truncate">{item.fullName}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailUser(item)}
+                                  aria-haspopup="dialog"
+                                  className="truncate rounded text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  {item.fullName}
+                                </button>
                                 {isSelf && (
                                   <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary text-primary-foreground">
                                     You
@@ -1178,6 +1271,24 @@ export default function AdminUsersPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* User details, opened from a name in the user list */}
+      {detailUser && (
+        <UserDetailsDialog
+          key={detailUser.id}
+          user={detailUser}
+          onClose={closeUserDetails}
+          isSelf={detailUser.id === currentAdminId}
+          onDeleted={(deleted) => {
+            setDetailUser(null);
+            setNotification({
+              type: "success",
+              message: `${deleted.fullName} was deleted. The account is disabled and no longer appears in the user list.`,
+            });
+            handleRefresh();
+          }}
+        />
+      )}
 
       {/* Reject Merchant Application Modal */}
       <AccessibleModal
@@ -1463,6 +1574,43 @@ export default function AdminUsersPage() {
               )}
             </div>
 
+            {(staffRole === "COURIER" || staffRole === "DISPATCHER") && (
+              <div className="space-y-1.5">
+                <Label htmlFor="staff-zone">Zone</Label>
+                <select
+                  id="staff-zone"
+                  value={staffZone}
+                  onChange={(e) => setStaffZone(e.target.value)}
+                  disabled={isSubmittingStaff}
+                  aria-invalid={Boolean(staffFormErrors.zone)}
+                  aria-describedby={staffFormErrors.zone ? "staff-zone-error" : undefined}
+                  className={`h-9 w-full rounded-md border bg-background px-3 text-sm ${
+                    staffFormErrors.zone ? "border-destructive" : "border-input"
+                  }`}
+                >
+                  <option value="">Select a zone</option>
+                  {zones.map((zone) => (
+                    <option key={zone.code} value={zone.code}>
+                      {zone.name}
+                    </option>
+                  ))}
+                </select>
+                {staffFormErrors.zone ? (
+                  <p id="staff-zone-error" className="text-[11px] text-destructive font-medium" role="alert">
+                    {staffFormErrors.zone}
+                  </p>
+                ) : zonesError ? (
+                  <p className="text-[11px] text-destructive font-medium" role="alert">
+                    Could not load zones: {zonesError}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    The provincial hub this {staffRole === "COURIER" ? "courier" : "dispatcher"} works from.
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Courier dispatch details: saved as the courier profile used for assignment */}
             {staffRole === "COURIER" && (
               <fieldset className="space-y-4 rounded-xl border border-border p-4">
@@ -1554,7 +1702,7 @@ export default function AdminUsersPage() {
                   {accountLocked ? "Saving..." : "Creating..."}
                 </>
               ) : accountLocked ? (
-                "Save Courier Details"
+                pendingDispatcher ? "Save Zone" : "Save Courier Details"
               ) : (
                 "Create Staff"
               )}

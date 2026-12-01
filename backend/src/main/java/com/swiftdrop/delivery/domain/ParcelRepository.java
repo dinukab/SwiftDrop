@@ -38,6 +38,11 @@ public interface ParcelRepository extends JpaRepository<Parcel, UUID> {
     /** Parcels waiting for a courier (ADM-1); uses the partial index {@code ix_parcels_unassigned}. */
     Page<Parcel> findByStatusAndAssignedCourierIdIsNull(ParcelStatus status, Pageable pageable);
 
+    /** Parcels waiting for a courier whose pickup is in one zone (hub-scoped dispatch queue). */
+    @Query("SELECT p FROM Parcel p WHERE p.status = :status AND p.assignedCourierId IS NULL AND p.pickup.zoneId = :zoneId")
+    Page<Parcel> findUnassignedByPickupZone(@Param("status") ParcelStatus status, @Param("zoneId") UUID zoneId,
+            Pageable pageable);
+
     /** A merchant's parcels (MER-4); always scoped by merchant, never across merchants. */
     Page<Parcel> findByMerchantId(UUID merchantId, Pageable pageable);
 
@@ -64,6 +69,21 @@ public interface ParcelRepository extends JpaRepository<Parcel, UUID> {
             GROUP BY p.assignedCourierId
             """)
     List<Object[]> countActiveByCourier(@Param("terminal") Collection<ParcelStatus> terminal);
+
+    /**
+     * Parcels created per business day (ADM-4, D-08), as rows of {@code [day "YYYY-MM-DD", count]},
+     * oldest first. {@code start} is inclusive and {@code end} exclusive; days without parcels are
+     * missing. Native SQL because JPQL cannot group by a date in another time zone.
+     */
+    @Query(value = """
+            SELECT to_char(created_at AT TIME ZONE :zone, 'YYYY-MM-DD') AS day, COUNT(*) AS total
+            FROM parcels
+            WHERE created_at >= :start AND created_at < :end
+            GROUP BY day
+            ORDER BY day
+            """, nativeQuery = true)
+    List<Object[]> countCreatedPerDay(@Param("zone") String zone, @Param("start") Instant start,
+            @Param("end") Instant end);
 
     /**
      * Loads a parcel and locks its row ({@code SELECT ... FOR UPDATE}) until the transaction ends, so

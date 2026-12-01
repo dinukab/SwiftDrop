@@ -159,6 +159,58 @@ class MigrationConventionTest {
                         tuple(
                                 "202611151220",
                                 "merchant webhook manual redeliveries",
-                                "merchant/V202611151220__merchant_webhook_manual_redeliveries.sql"));
+                                "merchant/V202611151220__merchant_webhook_manual_redeliveries.sql"),
+                        tuple(
+                                "202611152000",
+                                "pricing apply sri lanka tariff",
+                                "pricing/V202611152000__pricing_apply_sri_lanka_tariff.sql"),
+                        tuple(
+                                "202611171000",
+                                "dispatch create hubs",
+                                "dispatch/V202611171000__dispatch_create_hubs.sql"),
+                        tuple(
+                                "202611171100",
+                                "dispatch add hub fields to couriers",
+                                "dispatch/V202611171100__dispatch_add_hub_fields_to_couriers.sql"),
+                        tuple(
+                                "202611171200",
+                                "delivery create shipment legs",
+                                "delivery/V202611171200__delivery_create_shipment_legs.sql"),
+                        tuple(
+                                "202611171300",
+                                "delivery add hub statuses",
+                                "delivery/V202611171300__delivery_add_hub_statuses.sql"),
+                        tuple(
+                                "202611181000",
+                                "dispatch create parcel assignments",
+                                "dispatch/V202611181000__dispatch_create_parcel_assignments.sql"),
+                        tuple(
+                                "202611181100",
+                                "delivery prepare shipment legs",
+                                "delivery/V202611181100__delivery_prepare_shipment_legs.sql"),
+                        tuple(
+                                "202611181200",
+                                "dispatch assignments per leg",
+                                "dispatch/V202611181200__dispatch_assignments_per_leg.sql"),
+                        tuple(
+                                "202611191000",
+                                "delivery add leg transfers",
+                                "delivery/V202611191000__delivery_add_leg_transfers.sql"),
+                        tuple(
+                                "202611211000",
+                                "notification create notifications",
+                                "notification/V202611211000__notification_create_notifications.sql"),
+                        tuple(
+                                "202611211100",
+                                "identity add user soft delete",
+                                "identity/V202611211100__identity_add_user_soft_delete.sql"),
+                        tuple(
+                                "202611211200",
+                                "merchant add pickup address",
+                                "merchant/V202611211200__merchant_add_pickup_address.sql"),
+                        tuple(
+                                "202611211500",
+                                "notification create dead letter replays",
+                                "notification/V202611211500__notification_create_dead_letter_replays.sql"));
     }
 }

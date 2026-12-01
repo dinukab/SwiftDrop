@@ -393,8 +393,10 @@ step. Also leads the security review, the test report and the contribution sheet
 | 7.1 | Courier profiles: schema, service, admin API | SD-305 | ✅ | `feature/RBAC` | | 2026-11-14 |
 | 7.2 | Unassigned parcels and courier assignment | SD-306 | 🟡 | `merchantandecommerce` | | 2026-11-15 |
 | 7.3 | Courier workload view | SD-307 | 🟡 | `merchantandecommerce` | | 2026-11-15 |
-| 7.4 | Assignment history per parcel (needs 3.7) | — | ⬜ | | | |
-| 7.5 | Dispatcher UI (queue, assign, workload; courier management tab still to do) | SD-308 | 🟡 | `merchantandecommerce` | | 2026-11-15 |
+| 7.4 | Assignment history per parcel (needs 3.7) | — | ✅ | `feature/dispatcher` | | 2026-11-18 |
+| 7.5 | Dispatcher UI (hub banner, queue, assign, waiting legs, history; admin hub-binding screen; courier management is admin-only by design; browser check pending) | SD-308 | 🟡 | `feature/dispatcher` | | 2026-11-18 |
+| 7.10 | Direct hub-to-hub transfer without courier assignment (ADR 0007 amendment 2026-11-19; backend and UI built, browser check pending) | — | 🟡 | `feature/dispatcher` | | 2026-11-19 |
+| 7.9 | Hub workflow: 9 hubs, hub-scoped dispatching, shipment legs, courier hub tracking (ADR 0007, Phases 0–9) | — | 🟡 | `feature/dispatcher` | | 2026-11-18 |
 | 7.6 | JaCoCo code coverage in the build and CI | SD-004 | ✅ | | | |
 | 7.7 | Security and personal-data review | SD-704 | ⬜ | | | |
 | 7.8 | Test report, coverage summary and contribution sheet | SD-703, SD-908, SD-909 | ⬜ | | | |
@@ -552,8 +554,8 @@ Owns the `pricing` module, the `delivery` report package, and the `(admin)/admin
 | 8.3 | Public price-quote endpoint | SD-203 | ✅ | | | |
 | 8.4 | Pricing administration API (zones and rules CRUD) | SD-211 | ⬜ | | | |
 | 8.5 | Pricing administration UI | SD-212 | ⬜ | | | |
-| 8.6 | Reports API: deliveries per day, success/failure rate | SD-314 | ⬜ | | | |
-| 8.7 | Reports UI with date range and chart | SD-315 | ⬜ | | | |
+| 8.6 | Reports API: deliveries per day, success/failure rate | SD-314 | 🟡 | `feature/reports` | | 2026-11-21 |
+| 8.7 | Reports UI with date range and chart | SD-315 | 🟡 | `feature/reports` | | 2026-11-21 |
 
 **How to implement**
 
@@ -582,9 +584,9 @@ Owns the `notification` module, the outbox relay and `shared.messaging`.
 | 9.1 | RabbitMQ topology (exchange, queues, dead-letter) and broker check | SD-501 | 🟡 | `feature/messaging-and-webhook` | | |
 | 9.2 | Outbox relay: publish `parcel_outbox_events` in order (one instance; off by default) | SD-502 | 🟡 | `merchantandecommerce` | | 2026-11-15 |
 | 9.3 | Shared ordered-consumer support (duplicates, gaps) | SD-503 | ⬜ | | | |
-| 9.4 | Notification consumer and mock SMS/email store | SD-504 | ⬜ | | | |
-| 9.5 | Notifications inbox API, page and unread bell | SD-506 | ⬜ | | | |
-| 9.6 | Dead-letter replay (audited, admin only) | SD-507 | ⬜ | | | |
+| 9.4 | Notification consumer and mock SMS/email store | SD-504 | 🟡 | `feature/notifications` | | 2026-11-21 |
+| 9.5 | Notifications inbox API, page and unread bell | SD-506 | 🟡 | `feature/notifications` | | 2026-11-21 |
+| 9.6 | Dead-letter replay (audited, admin only; API, page and broker tests built, browser check pending) | SD-507 | 🟡 | `feature/dead-letter-replay` | | 2026-11-22 |
 | 9.7 | Event-flow integration test (TST-1) | SD-701 | ⬜ | | | |
 
 **How to implement**

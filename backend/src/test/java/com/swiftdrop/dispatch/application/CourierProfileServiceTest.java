@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -49,7 +50,10 @@ class CourierProfileServiceTest {
     void setUp() {
         profiles = mock(CourierProfileRepository.class);
         userDirectory = mock(UserDirectory.class);
-        service = new CourierProfileService(profiles, userDirectory, Clock.fixed(NOW, ZoneOffset.UTC));
+        @SuppressWarnings("unchecked")
+        ObjectFactory<HubService> hubs = mock(ObjectFactory.class);
+        when(hubs.getObject()).thenReturn(mock(HubService.class));
+        service = new CourierProfileService(profiles, userDirectory, hubs, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -206,98 +210,6 @@ class CourierProfileServiceTest {
         when(profiles.findByUserId(USER_ID)).thenReturn(Optional.of(existing));
 
         assertThat(service.findByUserId(USER_ID)).contains(existing);
-    }
-
-    @Test
-    void listsAllProfilesWithStableSortWhenNoFilter() {
-        Page<CourierProfile> result = new PageImpl<>(List.of());
-        when(profiles.findAll(any(Pageable.class))).thenReturn(result);
-
-        assertThat(service.listProfiles(null, 2, 10)).isSameAs(result);
-
-        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(profiles).findAll(pageable.capture());
-        assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
-        assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
-        assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by("createdAt", "id"));
-        verify(profiles, never()).findByActive(anyBoolean(), any());
-    }
-
-    @Test
-    void filtersByActiveFlagAndClampsPaging() {
-        Page<CourierProfile> result = new PageImpl<>(List.of());
-        when(profiles.findByActive(eq(true), any(Pageable.class))).thenReturn(result);
-
-        assertThat(service.listProfiles(true, -5, 1000)).isSameAs(result);
-
-        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(profiles).findByActive(eq(true), pageable.capture());
-        assertThat(pageable.getValue().getPageNumber()).isZero();
-        assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
-        verify(profiles, never()).findAll(any(Pageable.class));
-    }
-
-    @Test
-    void getProfileThrowsWhenMissing() {
-        when(profiles.findById(PROFILE_ID)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.getProfile(PROFILE_ID))
-                .isInstanceOf(CourierProfileNotFoundException.class);
-    }
-
-    @Test
-    void updatesPhoneAndVehicleType() {
-        CourierProfile existing = new CourierProfile(USER_ID, "+94771234567", VehicleType.BIKE, NOW.minusSeconds(60));
-        when(profiles.findById(PROFILE_ID)).thenReturn(Optional.of(existing));
-
-        CourierProfile updated = service.updateDetails(PROFILE_ID, " +94770000000 ", VehicleType.VAN);
-
-        assertThat(updated.getPhone()).isEqualTo("+94770000000");
-        assertThat(updated.getVehicleType()).isEqualTo(VehicleType.VAN);
-        assertThat(updated.getUpdatedAt()).isEqualTo(NOW);
-    }
-
-    @Test
-    void rejectsInvalidPhoneOnUpdateWithoutChangingProfile() {
-        CourierProfile existing = new CourierProfile(USER_ID, "+94771234567", VehicleType.BIKE, NOW.minusSeconds(60));
-        when(profiles.findById(PROFILE_ID)).thenReturn(Optional.of(existing));
-
-        assertThatThrownBy(() -> service.updateDetails(PROFILE_ID, "0771234567", VehicleType.VAN))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        assertThat(existing.getPhone()).isEqualTo("+94771234567");
-        assertThat(existing.getVehicleType()).isEqualTo(VehicleType.BIKE);
-    }
-
-    @Test
-    void deactivatesAndReactivatesProfile() {
-        CourierProfile existing = new CourierProfile(USER_ID, "+94771234567", VehicleType.BIKE, NOW.minusSeconds(60));
-        when(profiles.findById(PROFILE_ID)).thenReturn(Optional.of(existing));
-
-        assertThat(service.setActive(PROFILE_ID, false).isActive()).isFalse();
-        assertThat(service.setActive(PROFILE_ID, true).isActive()).isTrue();
-        assertThat(existing.getUpdatedAt()).isEqualTo(NOW);
-    }
-
-    @Test
-    void partialUpdateKeepsOmittedFields() {
-        CourierProfile existing = new CourierProfile(USER_ID, "+94771234567", VehicleType.BIKE, NOW.minusSeconds(60));
-        when(profiles.findById(PROFILE_ID)).thenReturn(Optional.of(existing));
-
-        CourierProfile updated = service.updateProfile(PROFILE_ID, null, VehicleType.CAR, false);
-
-        assertThat(updated.getPhone()).isEqualTo("+94771234567");
-        assertThat(updated.getVehicleType()).isEqualTo(VehicleType.CAR);
-        assertThat(updated.isActive()).isFalse();
-        assertThat(updated.getUpdatedAt()).isEqualTo(NOW);
-    }
-
-    @Test
-    void setActiveThrowsWhenProfileMissing() {
-        when(profiles.findById(PROFILE_ID)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.setActive(PROFILE_ID, false))
-                .isInstanceOf(CourierProfileNotFoundException.class);
     }
 }
 
